@@ -19,7 +19,8 @@ pin=$(git -C "$HOME/.local/share/psychopomp" rev-parse HEAD)
 if test -f "$project/engine.sha"; then pin=$(cat "$project/engine.sha"); fi
 git -C "$repo" fetch origin main
 git -C "$repo" cat-file -e "$pin^{commit}" || git -C "$repo" fetch origin "$pin"
-work=$(mktemp -d)
+mkdir -p "$project"
+work="$project/work"
 git -C "$repo" worktree add --detach "$work" "$pin"
 cd "$work"
 scene="$work/scenes/$slug"
@@ -92,15 +93,25 @@ duration, and voice if narrated.
    `origin/main` for private material. Keep scene-specific lockfile and
    `verify.json` changes local. Record the exact engine revision used to render
    before any rebase. Keep a local ref at that SHA across rebases and squash merges.
-2. Save the scene before cleanup. For a revision move the previous saved scene
-   aside until the new copy and pin are verified. Only replace this film's files.
+2. Save the scene before cleanup. If a previous save was interrupted, recover
+   it from `$project/previous` before continuing.
 
    ```sh
-   mkdir -p "$project"
-   mv "$scene" "$project/scene"
-   git rev-parse HEAD > "$project/engine.sha"
+   (
+     set -eu
+     test ! -e "$project/previous"
+     if test -d "$project/scene"; then
+       mkdir "$project/previous"
+       mv "$project/scene" "$project/engine.sha" "$project/previous/"
+     fi
+     mv "$scene" "$project/scene"
+     git rev-parse HEAD > "$project/engine.sha"
+     test -f "$project/scene/Cargo.toml"
+     test "$(cat "$project/engine.sha")" = "$(git rev-parse HEAD)"
+   )
    ```
 
+   Only after success, remove the backup created by this save.
    Inspect `git status` and restore only disposable workspace edits made for
    this private scene before switching branches.
 

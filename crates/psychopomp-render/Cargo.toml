@@ -22,7 +22,7 @@ pollster = "0.4"
 pulldown-cmark = { version = "0.13", default-features = false }
 png = "0.18"
 resvg = { version = "0.47", default-features = false }
-rune = { workspace = true, default-features = false, features = ["svg"] }
+rune = { workspace = true, features = ["svg"] }
 rune-kit = { workspace = true }
 rune-theme-opencode = { workspace = true }
 image-webp = "0.2"

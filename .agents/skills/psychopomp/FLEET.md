@@ -6,11 +6,31 @@ the local installation, voice selection, and delivery.
 
 ## Workspace
 
-Fleetfizz links `~/.local/share/psychopomp` to the deployed revision. A Ship
-resets and cleans that clone. Author scenes and engine changes in a separate
-writable checkout of `connorch/psychopomp` at that revision. Run the playbook's
-commands from that workspace so changes to the engine appear in the film.
-Keep scene source and media local. The fork is public.
+Stop on any command failure and preserve the worktree. Use a unique kebab-case `slug` per film. Keep private projects on this Mac.
+Fleetfizz resets its managed clone, so use it only to read the deployed pin.
+Use the development clone for temporary worktrees. If missing, clone
+`https://github.com/connorch/psychopomp.git` into `~/Projects/psychopomp`.
+Verify that origin is the fork before pushing. Never push or open PRs upstream.
+
+```sh
+repo="$HOME/Projects/psychopomp"
+project="$HOME/.local/share/psychopomp-scenes/$slug"
+pin=$(git -C "$HOME/.local/share/psychopomp" rev-parse HEAD)
+if test -f "$project/engine.sha"; then pin=$(cat "$project/engine.sha"); fi
+git -C "$repo" fetch origin main
+git -C "$repo" cat-file -e "$pin^{commit}" || git -C "$repo" fetch origin "$pin"
+work=$(mktemp -d)
+git -C "$repo" worktree add --detach "$work" "$pin"
+cd "$work"
+scene="$work/scenes/$slug"
+```
+
+Never overwrite a bundled scene or an active edit. For a
+revision copy `$project/scene` to `$scene` before editing. Older standalone
+projects without that layout need an explicit port, never overwrite them.
+For a new film create the Scene Program in `$scene`. Keep its inputs, plans,
+narration and media lock there. Run the playbook from `$work`. Keep engine
+edits separate from private scene files and scene registrations.
 
 ## Narration
 
@@ -55,10 +75,47 @@ plan path, and poster timestamp.
 
 ```sh
 cargo run --release -- plan frame "$reel" "$time" "output/$slug-poster.png" --shutter --theme neutral
+mkdir -p "$project/output"
+cp "output/$slug.mp4" "output/$slug-poster.png" "$project/output/"
 vaut put --private --at "videos/$slug.mp4" "output/$slug.mp4"
 vaut put --private --at "videos/$slug-poster.png" "output/$slug-poster.png"
 ```
 
 Use `--force` only to replace the same film. Use `--public` in place of
-`--private` only on explicit request. Return both URLs, the local MP4 path,
+`--private` only on explicit request. Return both URLs, the permanent MP4 path under `$project/output`,
 duration, and voice if narrated.
+
+## Finish the project
+
+1. If the engine changed, commit only reusable engine files and focused tests
+   on a new branch. Inspect the staged diff and the entire branch against
+   `origin/main` for private material. Keep scene-specific lockfile and
+   `verify.json` changes local. Record the exact engine revision used to render
+   before any rebase. Keep a local ref at that SHA across rebases and squash merges.
+2. Save the scene before cleanup. For a revision move the previous saved scene
+   aside until the new copy and pin are verified. Only replace this film's files.
+
+   ```sh
+   mkdir -p "$project"
+   mv "$scene" "$project/scene"
+   git rev-parse HEAD > "$project/engine.sha"
+   ```
+
+   Inspect `git status` and restore only disposable workspace edits made for
+   this private scene before switching branches.
+
+3. For engine changes only, rebase the engine branch onto current fork main.
+   When revising an old film, cherry-pick just the new engine commits onto
+   current main instead. Verify the changes per the playbook. Automatically
+   open a real engine-only PR against **connorch/psychopomp**, resolve review
+   findings, wait for passing checks and merge normally. Never publish scene
+   material, including examples, narration or generated files, to the public fork.
+4. After each engine merge, fetch fork main and verify it contains the merge.
+   Set only `repos.items.connorch-psychopomp.ref` in
+   `~/.config/fleetfizz/config.jsonc` to the full current fork main SHA,
+   then run `fizz ship` automatically. Report any failed or offline machines.
+   Leave the pin alone for scene-only work. Sync Kit's upstream only on request.
+5. After success, run `cd "$repo" && git worktree remove "$work"` without
+   force. On failure or interruption preserve the
+   worktree and any unfinished changes. Report the recovery paths and resume
+   there on retry (`git worktree list`).
